@@ -1,0 +1,117 @@
+struct UnTensor {
+    char                    name[MAX_CHAR_NUM];
+    int                     dtype;
+    size_t                  size;
+    size_t                  dims;
+    uint64_t                shape[MAX_SHAPE_NUM];
+    void*                   data;
+    bool                    is_malloc_host;
+    bool                    is_have_data;
+    int                     device_id;
+    bm_handle_t             bm_handle;
+    bool                    is_in_device;
+    u64                     addr;
+    u64                     device_start;
+    u64                     device_size;
+    u64                     offset;
+    int                     dmabuf_fd;
+    unsigned int            reserved;
+    unsigned int            rawflags;
+};
+struct C_DeviceMem {
+    uint64_t                addr;
+    unsigned int            size;
+    unsigned int            reserved;
+    unsigned int            rawflags;
+    int                     dmabuf_fd;
+};
+struct C_TensorInfo {
+    char                    name[MAX_CHAR_NUM];
+    int                     data_type;
+    uint64_t                device_addr;
+    uint64_t                size;
+    size_t                  dims;
+    uint64_t                shape[MAX_SHAPE_NUM];
+};
+struct C_StageInfo {
+    size_t                  input_num;
+    size_t                  output_num;
+    C_TensorInfo            input_tensor[MAX_TENSOR_NUM];
+    C_TensorInfo            output_tensor[MAX_TENSOR_NUM];
+    uint64_t                input_tensor_global_addr[MAX_TENSOR_NUM];
+    uint64_t                output_tensor_global_addr[MAX_TENSOR_NUM];
+    bool                    io_alone;
+    uint64_t                io_addr;
+    uint64_t                io_size;
+    uint64_t                io_offset;
+    uint64_t                io_global_addr;
+    uint64_t                neuron_addr;
+    uint64_t                neuron_size;
+    uint64_t                neuron_offset;
+    C_DeviceMem             io_device;
+};
+struct C_NetInfo {
+    char                    name[MAX_CHAR_NUM];
+    size_t                  stage_num;
+    C_StageInfo             stages[MAX_STAGE_NUM];
+    int                     addr_mode;
+};
+struct C_ModelInfo {
+    int                     device_id;
+    bm_handle_t             bm_handle;
+    size_t                  net_num;
+    C_NetInfo               nets[MAX_NET_NUM];
+    C_DeviceMem             neuron_device;
+};
+
+struct C_ModelInfo* convert_model_info(struct ModelInfo* model_info_p);
+struct ModelInfo* get_model_info_p(const char* filename, int device_id);
+int find_net_num(struct ModelInfo* model_info_p, const char* net_name);
+
+void move_to_device(struct ModelInfo* model_info_p);
+void compile_io_addr(struct ModelInfo* model_info_p);
+void fill_api_info(struct ModelInfo* model_info_p);
+void run_model(struct ModelInfo* model_info_p, size_t net_idx, size_t stage_idx);
+void free_model(struct ModelInfo* model_info_p);
+
+untensor  untensor_create();
+void      untensor_destroy(untensor tensor);
+void      untensor_set_data(untensor tensor, void* data, size_t size, bool copy);
+void      untensor_sync(untensor tensor, bool to_device, bool force);
+void      untensor_show(untensor tensor, int start, int len, char location);
+void      untensor_s2d_bytes(untensor tensor, void* data, size_t size);
+void      untensor_d2d_bytes_offset(bm_handle_t bm_handle, untensor dst_tensor, untensor src_tensor, size_t dst_offset_bytes, size_t src_offset_bytes, size_t size);
+untensor  untensor_malloc_device(bm_handle_t bm_handle, size_t size);
+void      untensor_free_device(untensor tensor);
+
+unruntime unruntime_init(const char* bmodel_path, int device_id);
+size_t    unruntime_get_net_num(unruntime runtime, const char* net_name);
+void      unruntime_set_net_stage(unruntime runtime, size_t net_idx, size_t stage_idx);
+untensor  unruntime_get_io_tensor(unruntime runtime, char io_type, size_t tensor_idx);
+size_t    unruntime_get_io_count(unruntime runtime, char io_type);
+void      unruntime_set_input_s2d(unruntime runtime, size_t tensor_idx, void* data, size_t size);
+void      unruntime_set_input_d2d(unruntime runtime, size_t tensor_idx, untensor src_tensor);
+void      unruntime_run(unruntime runtime, bool output_to_host);
+void      unruntime_free(unruntime runtime);
+
+llmbase   llm_init(const char* model_path, int device_id);
+int       llm_forward_first(llmbase llm, int* tokens, size_t token_len);
+int       llm_forward_next(llmbase llm);
+void      llm_free(llmbase llm);
+size_t    llm_get_seq_len(llmbase llm);
+size_t    llm_get_token_len(llmbase llm);
+
+void print_data_by_fp32(void* data, int size, int dtype, int start, int len);
+void data_convert_to_fp32(void* src, void* target, int dtype, size_t size);
+float convert_to_fp32(void* source, int dtype);
+
+bm_handle_t get_handle(int device_id);
+void free_handle(bm_handle_t bm_handle);
+tpu_kernel_module_t untool_kernel_load(bm_handle_t bm_handle);
+int untool_kernel_get_id(bm_handle_t bm_handle, tpu_kernel_module_t tpu_module, const char* funcname);
+void untool_kernel_launch(bm_handle_t bm_handle, int function, void* args, size_t size);
+u64 untool_malloc_device_byte(bm_handle_t bm_handle, size_t bytes);
+
+struct C_DeviceMem untool_malloc_device_byte(bm_handle_t bm_handle, size_t bytes)
+void untool_memcpy_d2s(bm_handle_t bm_handle, void* dst, struct C_DeviceMem c_dev_mem);
+void untool_memcpy_s2d(bm_handle_t bm_handle, struct C_DeviceMem c_dev_mem, void* src);
